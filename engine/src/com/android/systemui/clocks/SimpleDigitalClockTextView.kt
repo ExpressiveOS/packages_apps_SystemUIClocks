@@ -167,9 +167,11 @@ open class SimpleDigitalClockTextView(
         aodOutlineColor = assets.tryReadColor(aodStyle.outlineColor) ?: AOD_OUTLINE_DEFAULT_COLOR
 
         if (dozeFraction < 1f) {
+            val innerMaskColor = (textFillColor ?: aodOutlineColor) or 0xFF000000.toInt()
             animators?.let {
                 it.textAnimator.setTextStyle(TextAnimator.Style(color = textFillColor))
                 it.outlineAnimator.setTextStyle(TextAnimator.Style(color = textOutlineColor))
+                it.innerAnimator.setTextStyle(TextAnimator.Style(color = innerMaskColor))
             }
         }
         invalidate()
@@ -303,7 +305,10 @@ open class SimpleDigitalClockTextView(
             ),
             animation,
         )
-        animators.innerAnimator.setTextStyle(style.copy(color = Color.WHITE), animation)
+        val innerColor =
+            (if (isDozing) aodOutlineColor else (textFillColor ?: textOutlineColor)) or
+                0xFF000000.toInt()
+        animators.innerAnimator.setTextStyle(style.copy(color = innerColor), animation)
     }
 
     override fun animateCharge() {
@@ -512,8 +517,9 @@ open class SimpleDigitalClockTextView(
         innerPaint.style = Paint.Style.FILL
         animators.innerAnimator.textInterpolator.targetPaint.set(innerPaint)
         animators.innerAnimator.textInterpolator.onTargetPaintModified()
+        val initialInnerColor = (textFillColor ?: aodOutlineColor) or 0xFF000000.toInt()
         animators.innerAnimator.setTextStyle(
-            TextAnimator.Style(fVar = aodStyle.fontVariation, textSize = lockScreenPaint.textSize, color = Color.WHITE)
+            TextAnimator.Style(fVar = aodStyle.fontVariation, textSize = lockScreenPaint.textSize, color = initialInnerColor)
         )
     }
 
