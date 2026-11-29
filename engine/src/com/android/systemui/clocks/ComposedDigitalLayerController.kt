@@ -40,14 +40,14 @@ class ComposedDigitalLayerController(
 ) : SimpleClockLayerController {
     private val logger = Logger(messageBuffer, ComposedDigitalLayerController::class.simpleName!!)
     val layerControllers = mutableListOf<SimpleClockLayerController>()
-    val dozeState = AnimationState(1f)
+    var dozeState: AnimationState? = null
 
     override val view: DigitalClockFaceView =
         when (layer.customizedView) {
             "InflateClockView" -> InflateClockView(ctx, assets, messageBuffer)
             "InflateClockViewSmall" -> InflateClockSmallView(ctx, assets, messageBuffer)
-            "NumberOverlap" -> NumberOverlapClockView(ctx, assets, dozeState, messageBuffer)
-            "NumberOverlapSmall" -> NumberOverlapSmallClockView(ctx, assets, dozeState, messageBuffer)
+            "NumberOverlap" -> NumberOverlapClockView(ctx, assets, { dozeState }, messageBuffer)
+            "NumberOverlapSmall" -> NumberOverlapSmallClockView(ctx, assets, { dozeState }, messageBuffer)
             "WeatherClock" -> WeatherDigitalClockViewLarge(ctx, assets, messageBuffer)
             "WeatherClockSmall" -> WeatherDigitalClockViewSmall(ctx, assets, messageBuffer)
             else ->
@@ -75,11 +75,13 @@ class ComposedDigitalLayerController(
 
             override fun onTimeZoneChanged(timeZone: TimeZone) {
                 layerControllers.forEach { it.events.onTimeZoneChanged(timeZone) }
+                view.onTimeZoneChanged(timeZone)
                 refreshTime()
             }
 
             override fun onTimeFormatChanged(formatKind: TimeFormatKind) {
                 layerControllers.forEach { it.events.onTimeFormatChanged(formatKind) }
+                view.onTimeFormatChanged(formatKind)
                 refreshTime()
             }
 
@@ -101,8 +103,16 @@ class ComposedDigitalLayerController(
             override fun enter() = refreshTime()
 
             override fun doze(fraction: Float) {
-                val (hasChanged, hasJumped) = dozeState.update(fraction)
-                if (hasChanged) view.animateDoze(dozeState.isActive, !hasJumped)
+                val state = dozeState
+                if (state == null) {
+                    val created = AnimationState(fraction)
+                    dozeState = created
+                    view.animateDoze(created.isActive, false)
+                } else {
+                    if (fraction == state.fraction && view.dozeFraction == fraction) return
+                    val (hasChanged, hasJumped) = state.update(fraction)
+                    if (hasChanged) view.animateDoze(state.isActive, !hasJumped)
+                }
                 view.dozeFraction = fraction
                 view.invalidate()
             }

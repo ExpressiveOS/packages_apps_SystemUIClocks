@@ -82,6 +82,11 @@ open class InflateClockView(context: Context, private val assetLoader: AssetLoad
         digitalClockTextViewMap.forEach { (_, view) -> view.refreshText() }
     }
 
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        digitalClockTextViewMap.values.forEach { it.cancelAnimators() }
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         for (id in renderOrder) {
@@ -247,7 +252,7 @@ class InflateClockSmallView(context: Context, val assetLoader: AssetLoader, mess
     }
 
     override fun calculateSize(widthMeasureSpec: Int, heightMeasureSpec: Int): Point {
-        digitalClockTextViewMap.forEach { (_, view) -> view.measure(-1, -1) }
+        digitalClockTextViewMap.forEach { (_, view) -> view.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED) }
         val first = digitalClockTextViewMap[ClockViewIds.HOUR_FIRST_DIGIT]!!
         maxSingleDigitHeight = first.measuredHeight
         maxSingleDigitWidth = first.measuredWidth

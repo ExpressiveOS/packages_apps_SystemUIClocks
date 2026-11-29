@@ -76,6 +76,8 @@ class SimpleClockFaceController(
     override var theme = ThemeConfig(true, assets.seedColor)
     val layers = mutableListOf<SimpleClockLayerController>()
     val timespecHandler = DigitalTimespecHandler(DigitalTimespec.TIME_FULL_FORMAT, "hh:mm")
+    private var lastContentDescriptionMinute = Long.MIN_VALUE
+    private var contentDescriptionDirty = true
 
     /** Root view of this face; SystemUI is expected to place it through [layout]. */
     val faceView: View
@@ -137,28 +139,46 @@ class SimpleClockFaceController(
     }
 
 
+    private fun updateContentDescriptionIfNeeded() {
+        val nowMillis = timespecHandler.fakeTimeMills ?: System.currentTimeMillis()
+        val currentMinute = nowMillis / 60_000L
+        if (!contentDescriptionDirty && currentMinute == lastContentDescriptionMinute) {
+            return
+        }
+        timespecHandler.updateTime()
+        val description = timespecHandler.getContentDescription()
+        if (config.tickRate == ClockTickRate.PER_MINUTE || faceView.contentDescription != description) {
+            faceView.contentDescription = description
+        }
+        lastContentDescriptionMinute = timespecHandler.cal.timeInMillis / 60_000L
+        contentDescriptionDirty = false
+    }
+
     override val events =
         object : ClockEventUnion {
             override fun onTimeTick() {
-                timespecHandler.updateTime()
-                if (config.tickRate == ClockTickRate.PER_MINUTE || faceView.contentDescription != timespecHandler.getContentDescription()) {
-                    faceView.contentDescription = timespecHandler.getContentDescription()
-                }
+                updateContentDescriptionIfNeeded()
                 layers.forEach { it.faceEvents.onTimeTick() }
             }
 
             override fun onTimeZoneChanged(timeZone: TimeZone) {
                 timespecHandler.setTimeZone(timeZone)
+                contentDescriptionDirty = true
+                updateContentDescriptionIfNeeded()
                 layers.forEach { it.events.onTimeZoneChanged(timeZone) }
             }
 
             override fun onTimeFormatChanged(formatKind: TimeFormatKind) {
                 timespecHandler.is24Hr = formatKind == TimeFormatKind.FULL_DAY
+                contentDescriptionDirty = true
+                updateContentDescriptionIfNeeded()
                 layers.forEach { it.events.onTimeFormatChanged(formatKind) }
             }
 
             override fun onLocaleChanged(locale: Locale) {
                 timespecHandler.updateLocale(locale)
+                contentDescriptionDirty = true
+                updateContentDescriptionIfNeeded()
                 layers.forEach { it.events.onLocaleChanged(locale) }
             }
 

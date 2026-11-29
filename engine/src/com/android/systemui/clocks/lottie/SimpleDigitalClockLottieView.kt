@@ -39,6 +39,7 @@ import com.android.systemui.customization.clocks.ClockLogger
 import com.android.systemui.log.core.MessageBuffer
 import com.android.systemui.plugins.keyguard.ui.clocks.ThemeConfig
 import java.io.FileNotFoundException
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -53,26 +54,35 @@ fun readLottieComposition(assets: AssetLoader, path: String): LottieComposition?
     }
 }
 
-/** Per-size cache of the ten digit animations (and colon) shared by every digit view. */
+/** Thread-safe cache of immutable [LottieComposition]s; each view allocates its own [LottieDrawable]s. */
 class TransitClockLottieAssets {
-    private var numbers: List<LottieDrawable> = listOf()
-    private var colon: LottieDrawable? = null
+    private val compositionCache = ConcurrentHashMap<String, LottieComposition>()
+    private val missingPaths = ConcurrentHashMap.newKeySet<String>()
 
-    fun getNumbersList(assets: AssetLoader, paths: List<String>): List<LottieDrawable> {
-        if (numbers.isEmpty()) {
-            numbers = List(10) { LottieDrawable() }
-            paths.forEachIndexed { i, path ->
-                numbers[i].setComposition(readLottieComposition(assets, path))
-                numbers[i].renderMode = RenderMode.HARDWARE
-            }
+    private fun getComposition(assets: AssetLoader, path: String): LottieComposition? {
+        compositionCache[path]?.let { return it }
+        if (missingPaths.contains(path)) return null
+        val loaded = readLottieComposition(assets, path)
+        if (loaded == null) {
+            missingPaths.add(path)
+            return null
         }
-        return numbers
+        return compositionCache.putIfAbsent(path, loaded) ?: loaded
     }
 
+    fun getNumbersList(assets: AssetLoader, paths: List<String>): List<LottieDrawable> =
+        List(10) { i ->
+            LottieDrawable().apply {
+                paths.getOrNull(i)?.let { path ->
+                    getComposition(assets, path)?.let { setComposition(it) }
+                }
+                renderMode = RenderMode.HARDWARE
+            }
+        }
+
     fun getColon(assets: AssetLoader, path: String): LottieDrawable =
-        colon ?: LottieDrawable().also {
-            it.setComposition(readLottieComposition(assets, path))
-            colon = it
+        LottieDrawable().apply {
+            getComposition(assets, path)?.let { setComposition(it) }
         }
 }
 
@@ -95,6 +105,12 @@ class LottieAnimator(val updateCallback: (Float) -> Unit, val startCallback: () 
         loopAnimator.start()
     }
 
+    fun cancel() {
+        if (loopAnimator.isStarted || loopAnimator.isRunning) {
+            loopAnimator.cancel()
+        }
+    }
+
     companion object {
         private const val DEFAULT_ANIMATION_DURATION = 800L
     }
@@ -103,7 +119,7 @@ class LottieAnimator(val updateCallback: (Float) -> Unit, val startCallback: () 
 /** Digit view rendering each character from a lottie animation. */
 class SimpleDigitalClockLottieView(
     context: Context,
-    private val isLargeClock: Boolean,
+    @Suppress("UNUSED_PARAMETER") isLargeClock: Boolean,
     messageBuffer: MessageBuffer,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0,
@@ -229,9 +245,8 @@ class SimpleDigitalClockLottieView(
         this.assets = assets
         val lottieStyle = style as LottieTextStyle
         textStyle = lottieStyle
-        val sharedAssets = if (isLargeClock) largeTransitClockAssets else smallTransitClockAssets
-        if (numbers.isEmpty()) numbers = sharedAssets.getNumbersList(assets, lottieStyle.numbers)
-        colon = lottieStyle.colon?.let { sharedAssets.getColon(assets, it) }
+        if (numbers.isEmpty()) numbers = transitClockAssets.getNumbersList(assets, lottieStyle.numbers)
+        colon = lottieStyle.colon?.let { transitClockAssets.getColon(assets, it) }
         lottieStyle.fillColorLightMap?.let { lightColorMap = it }
         lottieStyle.fillColorDarkMap?.let { darkColorMap = it }
     }
@@ -239,12 +254,13 @@ class SimpleDigitalClockLottieView(
     override fun applyTextSize(targetFontSizePx: Float?, constrainedByHeight: Boolean) {
         val fontSizePx = adjustTextSize(targetFontSizePx, constrainedByHeight)
         logger.d("applyTextSize")
+        if (numbers.isEmpty() || numbers[0].intrinsicHeight <= 0) return
         val scale = fontSizePx * (textStyle.fontSizeScale ?: 1f) / numbers[0].intrinsicHeight
         letterSpacing = parser.convert(textStyle.spacing) * scale
         paddingVertical = parser.convert(textStyle.paddingVertical) * scale
         paddingHorizontal = parser.convert(textStyle.paddingHorizontal) * scale
         for (drawable in numbers + colon) {
-            if (drawable == null) return
+            if (drawable == null) continue
             drawable.setBounds(
                 0,
                 0,
@@ -256,10 +272,21 @@ class SimpleDigitalClockLottieView(
     }
 
     override fun animateDoze(isDozing: Boolean, isAnimated: Boolean) {
-        if (isAnimated) lottieAnimator.start()
+        if (isAnimated && isAnimationEnabled) {
+            lottieAnimator.start()
+        } else {
+            lottieAnimator.cancel()
+        }
     }
 
-    override fun animateCharge() = lottieAnimator.start()
+    override fun animateCharge() {
+        if (isAnimationEnabled) lottieAnimator.start()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        lottieAnimator.cancel()
+    }
 
     override fun setVisibility(visibility: Int) {
         logger.setVisibility(visibility)
@@ -337,7 +364,7 @@ class SimpleDigitalClockLottieView(
     private fun getDrawable(c: Char, numbers: List<LottieDrawable>, colon: LottieDrawable?): LottieDrawable? {
         if (c == ':') return colon
         val digit = c.digitToIntOrNull() ?: return null
-        return numbers[digit]
+        return numbers.getOrNull(digit)
     }
 
     private fun syncLottieProgress(progress: Float) {
@@ -360,8 +387,7 @@ class SimpleDigitalClockLottieView(
         private val TAG = SimpleDigitalClockLottieView::class.simpleName!!
         private const val ANIMATE_TOTAL_STATE = 4
         private const val LOOP_INTERVAL = 1f / ANIMATE_TOTAL_STATE
-        private val largeTransitClockAssets = TransitClockLottieAssets()
-        private val smallTransitClockAssets = TransitClockLottieAssets()
+        private val transitClockAssets = TransitClockLottieAssets()
         private val COLOR_STROKE_KEYPATH_LIST = listOf("Color 1", "Color 2", "Color 3", "Color 4")
     }
 }

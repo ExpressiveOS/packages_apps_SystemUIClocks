@@ -14,6 +14,8 @@ package com.android.systemui.clocks.words
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Point
+import android.icu.util.Calendar
+import android.icu.util.TimeZone
 import android.text.format.DateFormat
 import android.view.View
 import android.view.ViewGroup
@@ -28,7 +30,9 @@ import com.android.systemui.clocks.saveBlock
 import com.android.systemui.customization.clocks.R as clocksR
 import com.android.systemui.log.core.MessageBuffer
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockViewIds
-import java.util.Calendar
+import com.android.systemui.plugins.keyguard.ui.clocks.ThemeConfig
+import com.android.systemui.plugins.keyguard.ui.clocks.TimeFormatKind
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -67,6 +71,11 @@ abstract class WordClockViewBase(context: Context, messageBuffer: MessageBuffer)
     private var tailText: String? = null
     private var tailSyncedSize = -1f
     private var tailDozeApplied = false
+    private var lastTheme: ThemeConfig? = null
+
+    private val calendar: Calendar = Calendar.getInstance()
+    private var is24Hour: Boolean = DateFormat.is24HourFormat(context)
+    private var currentLocale: Locale = resolveFallbackLocale(context)
 
     val lines: List<SimpleDigitalClockTextView>
         get() = listOfNotNull(prefixView, hourView, minuteView, minuteTailView.takeIf { tailText != null })
@@ -166,18 +175,39 @@ abstract class WordClockViewBase(context: Context, messageBuffer: MessageBuffer)
         return Point(lines.maxOf { (lineWidth(it) * lineScale(it)).roundToInt() }, stackHeight() + bottomGap)
     }
 
+    override fun updateColors(assets: AssetLoader, theme: ThemeConfig) {
+        lastTheme = theme
+        super.updateColors(assets, theme)
+    }
+
+    override fun onTimeZoneChanged(timeZone: TimeZone) {
+        calendar.timeZone = timeZone
+    }
+
+    override fun onTimeFormatChanged(formatKind: TimeFormatKind) {
+        is24Hour = formatKind == TimeFormatKind.FULL_DAY
+    }
+
+    override fun onLocaleChanged(locale: Locale) {
+        currentLocale = locale
+    }
+
+    private fun resolveFallbackLocale(context: Context): Locale {
+        val locales = context.resources.configuration.locales
+        return if (!locales.isEmpty) locales[0] else Locale.getDefault()
+    }
+
     override fun refreshTime() {
         super.refreshTime()
         if (!isReady) return
-        val now = Calendar.getInstance()
-        val is24Hour = DateFormat.is24HourFormat(context)
-        // Words follow the system language (Portuguese when it is "pt", English otherwise).
-        val locale = context.resources.configuration.locales[0]
-        val hourOfDay = now.get(Calendar.HOUR_OF_DAY)
+        calendar.timeInMillis = System.currentTimeMillis()
+        // Words follow the current locale (Portuguese when it is "pt", English otherwise).
+        val locale = currentLocale
+        val hourOfDay = calendar.get(Calendar.HOUR_OF_DAY)
         // [3-line] Minutes may come as 2 parts; the 2nd one goes to the extra tail line. If the
         // tail line cannot be set up (styles not ready), the minutes stay on a single line.
         val parts =
-            TimeWords.minuteLines(now.get(Calendar.MINUTE), locale).let {
+            TimeWords.minuteLines(calendar.get(Calendar.MINUTE), locale).let {
                 if (splitMinutes) it else listOf(it.joinToString(" "))
             }
         val minuteParts = if (updateTail(parts.getOrNull(1))) parts else listOf(parts.joinToString(" "))
@@ -241,9 +271,12 @@ abstract class WordClockViewBase(context: Context, messageBuffer: MessageBuffer)
         return runCatching {
             if (tailSyncedSize < 0f) {
                 tail.applyStyles(tailAssets, minuteView.textStyle, minuteView.aodStyle)
-                // updateColors() needs a ThemeConfig we don't have here; copy the resolved color.
-                // The next theme change goes through the base class and sets everything properly.
-                tail.lockScreenPaint.color = minuteView.lockScreenPaint.color
+                val theme = lastTheme
+                if (theme != null) {
+                    tail.updateColors(tailAssets, theme)
+                } else {
+                    tail.lockScreenPaint.color = minuteView.lockScreenPaint.color
+                }
             }
             // applyTextSize multiplies by fontSizeScale; minuteView's paint already includes it.
             tail.applyTextSize(size / (minuteView.textStyle.fontSizeScale ?: 1f))

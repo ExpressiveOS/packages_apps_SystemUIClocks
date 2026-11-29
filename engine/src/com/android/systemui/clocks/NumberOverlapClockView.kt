@@ -36,9 +36,11 @@ import kotlin.math.roundToInt
 open class NumberOverlapClockView(
     context: Context,
     protected val assetLoader: AssetLoader,
-    open val dozeState: AnimationState,
+    private val dozeStateProvider: () -> AnimationState?,
     messageBuffer: MessageBuffer,
 ) : DigitalClockFaceView(context, messageBuffer) {
+    open val dozeState: AnimationState?
+        get() = dozeStateProvider()
     protected val digitLeftTopMap = mutableMapOf<Int, Point>()
     protected var maxSingleDigitHeight = -1
         private set
@@ -132,7 +134,7 @@ open class NumberOverlapClockView(
             animator.updateLayout(layout)
             animator.setTextStyle(
                 TextAnimator.Style(
-                    fVar = if (!dozeState.isActive) view.textStyle.fontVariation else view.aodStyle.fontVariation,
+                    fVar = if (dozeState?.isActive == true) view.aodStyle.fontVariation else view.textStyle.fontVariation,
                     strokeWidth = strokeWidth,
                 )
             )
@@ -158,6 +160,13 @@ open class NumberOverlapClockView(
     override fun refreshTime() {
         super.refreshTime()
         invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        outlineCutAnimator.values.forEach { it.cancelNow() }
+        innerCutAnimator.values.forEach { it.cancelNow() }
+        digitalClockTextViewMap.values.forEach { it.cancelAnimators() }
     }
 
     override fun calculateLeftTopPosition() {
@@ -298,17 +307,18 @@ open class NumberOverlapClockView(
         get() = buildString { digitalClockTextViewMap.values.forEach { append(it.getText()) } }
 
     override fun onDraw(canvas: Canvas) {
+        val fraction = dozeState?.fraction ?: dozeFraction
         getLogger().i({
             "onDraw($str1, inner=${int1 / 1000f}, outline=${int2 / 1000f}, frac=${long1 / 1000f}, isEmpty=$bool1)"
         }) {
             str1 = text
             int1 = (innerCutStrokeWidth * 1000f).roundToInt()
             int2 = (outlineCutStrokeWidth * 1000f).roundToInt()
-            long1 = (dozeState.fraction * 1000f).roundToInt().toLong()
+            long1 = (fraction * 1000f).roundToInt().toLong()
             bool1 = digitLeftTopMap.isEmpty()
         }
-        if (dozeState.fraction > 0.0) drawAodClock(canvas)
-        if (dozeState.fraction < 1.0) drawLockScreenClock(canvas)
+        if (fraction > 0.0f) drawAodClock(canvas)
+        if (fraction < 1.0f) drawLockScreenClock(canvas)
     }
 
     companion object {
@@ -335,9 +345,9 @@ open class NumberOverlapClockView(
 class NumberOverlapSmallClockView(
     context: Context,
     assetLoader: AssetLoader,
-    override val dozeState: AnimationState,
+    dozeStateProvider: () -> AnimationState?,
     messageBuffer: MessageBuffer,
-) : NumberOverlapClockView(context, assetLoader, dozeState, messageBuffer) {
+) : NumberOverlapClockView(context, assetLoader, dozeStateProvider, messageBuffer) {
     private val colonView =
         SimpleDigitalClockTextView(context, messageBuffer).apply {
             setText(":")

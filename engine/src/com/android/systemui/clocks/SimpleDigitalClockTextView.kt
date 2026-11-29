@@ -199,22 +199,24 @@ open class SimpleDigitalClockTextView(
         }
         baselineFromMeasure = layout.getLineBaseline(0)
 
-        var heightSpec = heightMeasureSpec
-        if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
-            val height =
-                if (isSingleDigit()) maxSingleDigitHeight
-                else textBounds.height() + lockScreenPaint.strokeWidth.toInt() * 2
-            heightSpec = MeasureSpec.makeMeasureSpec(height, MeasureSpec.getMode(measuredHeight))
-        }
-        var widthSpec = widthMeasureSpec
-        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.EXACTLY) {
-            val width =
-                if (isSingleDigit()) maxSingleDigitWidth
-                else max(textBounds.width() + lockScreenPaint.strokeWidth.toInt() * 2, MeasureSpec.getSize(measuredWidth))
-            widthSpec = MeasureSpec.makeMeasureSpec(width, MeasureSpec.getMode(measuredWidth))
-        }
+        val height =
+            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+                MeasureSpec.getSize(heightMeasureSpec)
+            } else if (isSingleDigit()) {
+                max(0, maxSingleDigitHeight)
+            } else {
+                max(0, textBounds.height() + lockScreenPaint.strokeWidth.toInt() * 2)
+            }
+        val width =
+            if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) {
+                MeasureSpec.getSize(widthMeasureSpec)
+            } else if (isSingleDigit()) {
+                max(0, maxSingleDigitWidth)
+            } else {
+                max(textBounds.width() + lockScreenPaint.strokeWidth.toInt() * 2, measuredWidth)
+            }
 
-        if (isVertical) setMeasuredDimension(heightSpec, widthSpec) else setMeasuredDimension(widthSpec, heightSpec)
+        if (isVertical) setMeasuredDimension(height, width) else setMeasuredDimension(width, height)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -274,6 +276,20 @@ open class SimpleDigitalClockTextView(
         if (!skipInvalidateLogging) getLogger().invalidate()
         super.invalidate()
         (parent as? DigitalClockFaceView)?.invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        cancelAnimators()
+    }
+
+    internal fun cancelAnimators() {
+        animators?.let {
+            it.textAnimator.cancelNow()
+            it.outlineAnimator.cancelNow()
+            it.innerAnimator.cancelNow()
+        }
+        digitTranslateAnimator?.cancel()
     }
 
     override fun refreshTime() {
@@ -435,9 +451,9 @@ open class SimpleDigitalClockTextView(
         aodBorderWidth = parser.convert(this.aodStyle.borderWidth ?: DEFAULT_AOD_STROKE_WIDTH)
         lockScreenPaint.strokeWidth = ceil(max(textBorderWidth, aodBorderWidth))
 
+        recomputeMaxSingleDigitSizes()
         measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
         setInterpolatorPaint()
-        recomputeMaxSingleDigitSizes()
         invalidate()
     }
 

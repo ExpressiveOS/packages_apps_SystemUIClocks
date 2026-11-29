@@ -19,6 +19,7 @@ import android.graphics.Canvas
 import android.graphics.Point
 import android.graphics.Rect
 import android.view.View
+import com.android.systemui.animation.TextAnimator
 import java.io.Closeable
 
 /** Tracks a 0..1 animation fraction and reports direction changes. */
@@ -31,7 +32,7 @@ class AnimationState(fraction: Float) {
 
     /** @return (activeStateChanged, jumpedStraightBetweenEndpoints) */
     fun update(newFraction: Float): Pair<Boolean, Boolean> {
-        if (newFraction == fraction) return isActive to false
+        if (newFraction == fraction) return false to false
         val wasActive = isActive
         val isJump = (fraction == 0f && newFraction == 1f) || (fraction == 1f && newFraction == 0f)
         isActive = newFraction > fraction
@@ -81,6 +82,12 @@ class DigitTranslateAnimator(val updateCallback: () -> Unit) {
         baseTranslation.y = updatedTranslate.y
     }
 
+    fun cancel() {
+        if (bounceAnimator.isStarted || bounceAnimator.isRunning) {
+            bounceAnimator.cancel()
+        }
+    }
+
     fun animatePosition(
         animate: Boolean = true,
         delay: Long = 0,
@@ -89,21 +96,24 @@ class DigitTranslateAnimator(val updateCallback: () -> Unit) {
         targetTranslation: Point? = null,
         onAnimationEnd: Runnable? = null,
     ) {
+        cancel()
         this.targetTranslation = targetTranslation ?: Point(0, 0)
         if (animate) {
-            bounceAnimator.cancel()
             bounceAnimator.startDelay = delay
             bounceAnimator.duration = if (duration == -1L) DEFAULT_ANIMATION_DURATION else duration
             interpolator?.let { bounceAnimator.interpolator = it }
             if (onAnimationEnd != null) {
                 val listener =
                     object : AnimatorListenerAdapter() {
+                        private var canceled = false
+
                         override fun onAnimationEnd(animation: Animator) {
-                            onAnimationEnd.run()
                             bounceAnimator.removeListener(this)
+                            if (!canceled) onAnimationEnd.run()
                         }
 
                         override fun onAnimationCancel(animation: Animator) {
+                            canceled = true
                             bounceAnimator.removeListener(this)
                         }
                     }
@@ -125,5 +135,16 @@ class DigitTranslateAnimator(val updateCallback: () -> Unit) {
 
     companion object {
         const val DEFAULT_ANIMATION_DURATION = 500L
+    }
+}
+
+/** Cancels any running [TextAnimator] without triggering end callbacks that could restart animations. */
+internal fun TextAnimator.cancelNow() {
+    animator?.let {
+        it.removeAllListeners()
+        if (it.isStarted || it.isRunning) {
+            it.cancel()
+        }
+        textInterpolator.rebase()
     }
 }

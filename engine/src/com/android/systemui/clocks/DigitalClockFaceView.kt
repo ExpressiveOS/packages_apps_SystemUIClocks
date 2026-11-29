@@ -14,6 +14,7 @@ package com.android.systemui.clocks
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Point
+import android.icu.util.TimeZone
 import android.view.View
 import android.widget.FrameLayout
 import com.android.systemui.customization.clocks.ClockLogger
@@ -23,6 +24,7 @@ import com.android.systemui.plugins.keyguard.data.model.WeatherData
 import com.android.systemui.plugins.keyguard.data.model.ZenData
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockPositionAnimationArgs
 import com.android.systemui.plugins.keyguard.ui.clocks.ThemeConfig
+import com.android.systemui.plugins.keyguard.ui.clocks.TimeFormatKind
 import java.util.Locale
 import com.android.systemui.plugins.keyguard.VMeasurePoint
 
@@ -124,7 +126,7 @@ abstract class DigitalClockFaceView(context: Context, messageBuffer: MessageBuff
         digitalClockTextViewMap.forEach { (_, view) -> view.animateCharge() }
     }
 
-    fun updateColors(assets: AssetLoader, theme: ThemeConfig) {
+    open fun updateColors(assets: AssetLoader, theme: ThemeConfig) {
         digitalClockTextViewMap.forEach { (_, view) -> view.updateColors(assets, theme) }
         invalidate()
     }
@@ -136,6 +138,10 @@ abstract class DigitalClockFaceView(context: Context, messageBuffer: MessageBuff
     open fun onPositionAnimated(args: ClockPositionAnimationArgs) {}
 
     open fun onPickerCarouselSwiping(swipingFraction: Float) {}
+
+    open fun onTimeZoneChanged(timeZone: TimeZone) {}
+
+    open fun onTimeFormatChanged(formatKind: TimeFormatKind) {}
 
     open fun onLocaleChanged(locale: Locale) {}
 
