@@ -48,11 +48,11 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.MovableLocks
 import com.android.systemui.plugins.keyguard.ui.composable.elements.BaseLockscreenElement.ElementSource
 
 object WeatherClockElementKeys {
-    val Time = MovableElementKey("WeatherClockTime", LockscreenElementKeys.ContentPicker)
-    val Date = MovableElementKey("WeatherClockDate", LockscreenElementKeys.ContentPicker)
-    val StateIcon = MovableElementKey("WeatherClockStateIcon", LockscreenElementKeys.ContentPicker)
-    val Temperature = MovableElementKey("WeatherClockTemperature", LockscreenElementKeys.ContentPicker)
-    val AlarmDND = MovableElementKey("WeatherClockAlarmDND", LockscreenElementKeys.ContentPicker)
+    val Time = MovableElementKey("WeatherClockTime", LockscreenElementKeys.LargeClockContentPicker)
+    val Date = MovableElementKey("WeatherClockDate", LockscreenElementKeys.LargeClockContentPicker)
+    val StateIcon = MovableElementKey("WeatherClockStateIcon", LockscreenElementKeys.LargeClockContentPicker)
+    val Temperature = MovableElementKey("WeatherClockTemperature", LockscreenElementKeys.LargeClockContentPicker)
+    val AlarmDND = MovableElementKey("WeatherClockAlarmDND", LockscreenElementKeys.LargeClockContentPicker)
 }
 
 /**
