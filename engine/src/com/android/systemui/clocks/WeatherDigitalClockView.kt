@@ -14,8 +14,6 @@ package com.android.systemui.clocks
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Point
-import android.graphics.Rect
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -46,7 +44,8 @@ abstract class WeatherDigitalClockViewBase(context: Context, private val assets:
         private set
     var interpolatedMeasuredWidth = -1
 
-    private var weatherData: WeatherData? = null
+    protected var weatherData: WeatherData? = null
+        private set
     private var alarmData: AlarmData? = null
     private var zenData: ZenData? = null
 
@@ -172,41 +171,28 @@ class WeatherDigitalClockViewLarge(context: Context, val assets: AssetLoader, me
     private var prevWidth = -1
     private var locale: Locale = Locale.getDefault()
     private var _tempUnit: String? = null
-    private var weatherData: WeatherData? = null
 
     override val hasCustomWeatherDataDisplay = true
     override val isAlignedWithScreen = true
     override val hasCustomPositionUpdatedAnimation = true
     override val useCustomClockScene = true
 
-    private val onTouchListener =
-        View.OnTouchListener { v, event ->
-            if (event.action != MotionEvent.ACTION_DOWN) return@OnTouchListener false
-            // The temperature is drawn rotated; its touch rect is expressed in rotated coordinates.
-            val tempRect =
-                translateMap[temperatureView.id]?.let {
-                    Rect(it.y, -it.x - temperatureView.width, it.y + temperatureView.height, -it.x)
-                }
-            val iconRect =
-                translateMap[weatherIconView.id]?.let {
-                    Rect(it.x, it.y, it.x + weatherIconView.width, it.y + weatherIconView.height)
-                }
-            val x = event.x.toInt()
-            val y = event.y.toInt()
-            if ((tempRect?.contains(x, y) == true) || (iconRect?.contains(x, y) == true)) {
-                onClickAction?.let {
-                    it(v)
-                    return@OnTouchListener true
-                }
-            }
-            false
-        }
-
     init {
         temperatureView.id = generateViewId()
         addView(temperatureView)
         temperatureView.setWillNotDraw(true)
-        setOnTouchListener(onTouchListener)
+        val clickListener = View.OnClickListener { v -> onClickAction?.invoke(v) }
+        weatherIconView.setOnClickListener(clickListener)
+        temperatureView.setOnClickListener(clickListener)
+        weatherIconView.isClickable = false
+        temperatureView.isClickable = false
+    }
+
+    override fun onWeatherDataChanged(data: WeatherData) {
+        super.onWeatherDataChanged(data)
+        val hasAction = data.touchAction != null
+        weatherIconView.isClickable = hasAction
+        temperatureView.isClickable = hasAction
     }
 
     override fun onLocaleChanged(locale: Locale) {
@@ -360,7 +346,7 @@ class WeatherDigitalClockViewLarge(context: Context, val assets: AssetLoader, me
 
         private fun convertCelsiusToFahrenheit(temp: Int): Int = (temp * 9f / 5f + 32f).roundToInt()
 
-        private fun convertCelsiusToKelvin(temp: Int): Int = (temp - 273.15).roundToInt()
+        private fun convertCelsiusToKelvin(temp: Int): Int = (temp + 273.15).roundToInt()
     }
 }
 
@@ -375,7 +361,7 @@ class WeatherDigitalClockViewSmall(context: Context, private val assets: AssetLo
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        super.onMeasure(-1, heightMeasureSpec)
+        super.onMeasure(MeasureSpec.UNSPECIFIED, heightMeasureSpec)
         val width =
             if (weatherIconView.measuredWidth > 0) {
                 (timeView.textBounds.width() + weatherIconView.textBounds.width() * WEATHER_ICON_MARGIN_LEFT + weatherIconView.measuredWidth).toInt()

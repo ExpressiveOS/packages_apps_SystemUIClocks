@@ -51,11 +51,12 @@ private constructor(
     val typefaceCache: TypefaceCache<String>,
     private val getThemeSeedColor: (Context) -> Int,
     messageBuffer: MessageBuffer,
+    style: Int = ThemeStyle.CLOCK,
 ) {
     val logger = Logger(messageBuffer, TAG)
 
     /** [ThemeStyle] of the current palette; CLOCK unless the design overrides it. */
-    var style: Int = ThemeStyle.CLOCK
+    var style: Int = style
         private set
 
     private val resources: List<Pair<Resources, String>> =
@@ -82,6 +83,7 @@ private constructor(
         },
         getThemeSeedColor ?: Companion::getThemeSeedColor,
         messageBuffer,
+        ThemeStyle.CLOCK,
     )
 
     fun listAssets(path: String): List<String> =
@@ -312,6 +314,7 @@ private constructor(
             typefaceCache,
             getThemeSeedColor,
             messageBuffer ?: logger.buffer,
+            this.style,
         )
 
     fun setSeedColor(seedColor: Int?, style: Int?) {

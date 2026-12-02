@@ -14,6 +14,7 @@ package com.android.systemui.clocks
 import android.content.Context
 import android.graphics.Rect
 import android.icu.util.TimeZone
+import android.os.SystemClock
 import android.view.View
 import android.widget.ImageView
 import android.widget.RelativeLayout
@@ -38,6 +39,7 @@ import com.android.systemui.plugins.keyguard.ui.clocks.ClockViewIds
 import com.android.systemui.plugins.keyguard.ui.clocks.ThemeConfig
 import com.android.systemui.plugins.keyguard.ui.clocks.TimeFormatKind
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import com.android.systemui.plugins.keyguard.VRect
@@ -120,13 +122,18 @@ class SimpleAnalogHandLayerController(
         object : ClockFaceEvents {
             override fun onTimeTick() {
                 timespec.updateTime()
-                view.rotation = timespec.rotation * 360f
+                val newRotation = timespec.rotation * 360f
+                if (abs(newRotation - view.rotation) < MIN_ROTATION_DELTA_DEGREES) {
+                    return
+                }
+                view.rotation = newRotation
 
-                // Sweeping second hands tick every frame; rate-limit their logging.
-                val now = System.currentTimeMillis()
+                // Sweeping hands tick every frame when any layer on the face is PER_FRAME;
+                // rate-limit logging across all SWEEP hands.
+                val now = SystemClock.elapsedRealtime()
                 if (
                     layer.tickMode == AnalogTickMode.SWEEP &&
-                        layer.timespec == AnalogTimespec.SECONDS &&
+                        lastLogTime != 0L &&
                         now - lastLogTime <= SWEEP_LOG_RATE_LIMIT_MS
                 ) {
                     return
@@ -149,7 +156,8 @@ class SimpleAnalogHandLayerController(
 
     companion object {
         private val TAG = SimpleAnalogHandLayerController::class.simpleName!!
-        private const val SWEEP_LOG_RATE_LIMIT_MS = 10000
+        private const val SWEEP_LOG_RATE_LIMIT_MS = 10000L
+        private const val MIN_ROTATION_DELTA_DEGREES = 0.01f
     }
 }
 
