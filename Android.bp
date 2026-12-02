@@ -68,6 +68,7 @@ java_defaults {
     // Resources.getIdentifier), which the resource shrinker cannot see.
     optimize: {
         enabled: true,
+        optimize: true,
         shrink_resources: false,
         proguard_flags_files: ["proguard.flags"],
     },
