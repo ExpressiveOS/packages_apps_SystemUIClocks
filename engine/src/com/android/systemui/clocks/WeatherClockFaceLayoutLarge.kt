@@ -130,7 +130,7 @@ class WeatherClockFaceLayoutLarge(
 
         @Composable
         override fun LockscreenScope<MovableElementContentScope>.LockscreenElement() {
-            DefaultClockFaceLayout.ClockView(targetView, contentScope.modifier().burnInAware(isClock = true))
+            DefaultClockFaceLayout.clockView(targetView, contentScope.modifier().burnInAware(isClock = true))
         }
     }
 

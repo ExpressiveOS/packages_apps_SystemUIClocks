@@ -75,7 +75,7 @@ class WordClockFaceLayoutLarge(
 
         @Composable
         override fun LockscreenScope<MovableElementContentScope>.LockscreenElement() {
-            DefaultClockFaceLayout.ClockView(view, Modifier.wrapContentSize().burnInAware(isClock = true))
+            DefaultClockFaceLayout.clockView(view, Modifier.wrapContentSize().burnInAware(isClock = true))
         }
     }
 
