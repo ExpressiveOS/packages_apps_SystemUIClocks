@@ -27,6 +27,23 @@
 -keepclassmembers class androidx.constraintlayout.widget.ConstraintSet { public *; }
 -keepclassmembers class androidx.constraintlayout.widget.ConstraintSet$* { public *; }
 
+# PluginInstance$ClassLoaderFilter delegates every class in FILTERED_PACKAGES to the host
+# SystemUI / ThemePicker ClassLoader before checking the plugin APK's DEX. PlatformComposeCore
+# requires optimize:true in Android.bp, so disable R8 bytecode optimizations (-dontoptimize)
+# while keeping R8 tree-shaking enabled: this prevents R8 from mutating method descriptors
+# (e.g. strengthening kotlin.jvm.functions.Function5.invoke), removing default arguments across
+# Compose/STL host boundaries, or emitting colliding $$ExternalSyntheticOutline0 classes into
+# FILTERED_PACKAGES.
+-dontoptimize
+-keep,allowshrinking class androidx.compose.** { *; }
+-keep,allowshrinking class androidx.constraintlayout.widget.** { *; }
+-keep,allowshrinking class com.android.systemui.common.** { *; }
+-keep,allowshrinking class com.android.systemui.log.** { *; }
+-keep,allowshrinking class com.android.systemui.plugin.** { *; }
+-keep,allowshrinking class com.android.systemui.plugins.** { *; }
+-keep,allowshrinking class com.android.compose.animation.scene.** { *; }
+-keep,allowshrinking class kotlin.jvm.functions.** { *; }
+
 # If we don't keep these compose methods then R8 assumes null return values where it should
 # not, which can NPE at runtime (same rule as the AOSP sample clock).
 -keep !enum androidx.compose.**Scope { *; }
